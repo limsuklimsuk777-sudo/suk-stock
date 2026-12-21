@@ -45,13 +45,21 @@ table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}td{paddi
 @media (prefers-reduced-motion:reduce){.sg{animation:none;border-color:var(--c)}}
 .pos{position:relative;height:6px;border-radius:3px;background:linear-gradient(90deg,#1faa59,#e6a700 55%,#e5383b);margin:12px 0 3px}.pos i{position:absolute;top:-4px;width:4px;height:14px;background:var(--ink);border:1px solid var(--card);border-radius:2px;transform:translateX(-50%)}
 .pl{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}.pl b{color:var(--ink);font-weight:600}
+.grid{display:block}
+.web body{max-width:1120px;padding-bottom:30px;display:flex;flex-direction:column}
+.web nav{position:static;order:-1;max-width:none;width:100%;border:1px solid var(--line);border-radius:10px;margin:6px 0 12px}
+.web .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:0 12px}
+input[type=number]{font:inherit;font-size:14px;width:100%;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:7px 10px}
+.f{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0;align-items:center}.f>*{flex:1;min-width:104px}.f>.fx{flex:0 0 auto;min-width:0}
+.sc.on{background:var(--acc);color:var(--card);border-color:var(--acc)}.sc{padding:5px 11px;font-size:13px}
+.sw{overflow-x:auto}.sw table td{white-space:nowrap;padding:4px 8px}
 .leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:8px 0}.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
 .tag{font-size:12px;padding:1px 7px;border-radius:10px;background:var(--accbg);color:var(--acc);margin-left:6px}
 </style>
 </head>
 <body>
 <div id="view"></div>
-<nav><button data-t="today">오늘</button><button data-t="best">BEST</button><button data-t="hold">보유종목</button></nav>
+<nav><button data-t="today">오늘</button><button data-t="best">BEST</button><button data-t="hold">보유종목</button><button data-t="sim">가상매매</button></nav>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const $=s=>document.querySelector(s);
@@ -126,8 +134,8 @@ function vToday(){
   const rows=best[pf.date];
   if(!rows)return '<h1>오늘의 브리핑</h1><div class="card empty"><b>아직 불러온 데이터가 없어요</b><p>PC에서 만든 best20 엑셀을 불러오면 오늘의 종목 순위를 바로 보여드려요.</p><label class="btn">BEST 엑셀 불러오기<input type="file" id="fb" accept=".xlsx,.xls" multiple></label> <button id="demo">예시로 먼저 보기</button></div>';
   const pv=prevRanks(),top=rows.slice(0,3),neu=pv?rows.filter(r=>pv[r['종목코드']]==null):[];
-  let h='<div class="row"><h1 class="sp">오늘의 브리핑</h1>'+dateSel()+'</div><div class="sub">'+fmtD(pf.date)+' 기준 · BEST '+rows.length+'종목</div>'+LEG+'<h2>상위 3종목</h2>'+top.map(r=>card(r,pv)).join('');
-  if(rows.some(r=>r['매수신호']!=null)){const bs=rows.filter(isBuy);h+='<h2>매수 타이밍 신호 ('+bs.length+')</h2>'+(bs.length?bs.map(r=>card(r,pv)).join(''):'<div class="card mut">오늘은 매수 신호가 켜진 종목이 없어요. 무리하게 사지 않고 기다리는 날이에요.</div>')+'<div class="sub">눌림목(상승추세 중 조정), 돌파(거래량 동반 고점 근접), 과매도 반등을 규칙으로 판정한 참고용 신호예요. 투자 판단과 책임은 본인에게 있어요.</div>'}
+  let h='<div class="row"><h1 class="sp">오늘의 브리핑</h1>'+dateSel()+'</div><div class="sub">'+fmtD(pf.date)+' 기준 · BEST '+rows.length+'종목</div>'+LEG+'<h2>상위 3종목</h2>'+'<div class="grid">'+top.map(r=>card(r,pv)).join('')+'</div>';
+  if(rows.some(r=>r['매수신호']!=null)){const bs=rows.filter(isBuy);h+='<h2>매수 타이밍 신호 ('+bs.length+')</h2>'+(bs.length?'<div class="grid">'+bs.map(r=>card(r,pv)).join('')+'</div>':'<div class="card mut">오늘은 매수 신호가 켜진 종목이 없어요. 무리하게 사지 않고 기다리는 날이에요.</div>')+'<div class="sub">눌림목(상승추세 중 조정), 돌파(거래량 동반 고점 근접), 과매도 반등을 규칙으로 판정한 참고용 신호예요. 투자 판단과 책임은 본인에게 있어요.</div>'}
   if(pv)h+='<div class="card">'+(neu.length?'전일 대비 새로 들어온 종목: <b>'+neu.map(r=>esc(r['종목명'])).join(', ')+'</b>':'전일과 같은 종목이 유지되고 있어요.')+'</div>';
   if(hold){const c=holdCalc(),p=prof(c.tv,c.tc),big=c.list[0];h+='<h2>내 보유종목</h2><div class="card"><div class="row"><span class="mut">평가금액</span><span class="sp"></span><b>'+f0(c.tv)+'원</b></div><div class="row"><span class="mut">수익률</span><span class="sp"></span><b class="'+sg(p)+'">'+pc(p)+'</b></div>'+(big?'<div class="sub" style="margin-top:6px">가장 큰 섹터는 '+esc(big[0])+'('+f0(big[1].v/c.tv*100)+'%)이에요.</div>':'')+'</div>'}
   return h+'<p class="sub">아침 8시 자동 알림은 앱 안에서 만들 수 없어요. PC의 오후 3시 수집 결과를 불러온 뒤 이 화면을 열면 최신 브리핑이 보여요.</p><label class="btn">BEST 엑셀 추가로 불러오기<input type="file" id="fb" accept=".xlsx,.xls" multiple></label>'}
@@ -136,7 +144,7 @@ function vBest(){
   const L=rows.filter(pass),pv=prevRanks();
   return '<div class="row"><h1 class="sp">BEST 종목</h1>'+dateSel()+'</div><div class="chips">'+[[0,'가격 제한 없음'],[200000,'20만원 미만'],[100000,'10만원 미만']].map(o=>'<button class="pr'+(pf.price===o[0]?' on':'')+'" data-p="'+o[0]+'">'+o[1]+'</button>').join('')+'</div>'
   +LEG+'<label class="ck"><input type="checkbox" data-k="nopharma"'+(pf.nopharma?' checked':'')+'>제약 관련주 제외 (이름 기준)</label><label class="ck"><input type="checkbox" data-k="buffett"'+(pf.buffett?' checked':'')+'>워런 버핏 기준 (ROE 15%↑, 부채 100%↓, PER 15↓, PBR 1.5↓)</label>'
-  +'<label class="ck"><input type="checkbox" data-k="signal"'+(pf.signal?' checked':'')+'>매수 신호가 켜진 종목만</label><label class="ck"><input type="checkbox" data-k="low"'+(pf.low?' checked':'')+'>저점권 종목만 (최근 6개월 가격 위치 25% 이하)</label>'+'<div class="sub">BEST '+rows.length+'종목 중 '+L.length+'종목 · 선택한 조건은 다음에 열어도 유지돼요</div>'+(L.length?L.map(r=>card(r,pv)).join(''):'<div class="card empty"><p>조건에 맞는 종목이 없어요. 체크를 하나 풀어 보세요.</p></div>')}
+  +'<label class="ck"><input type="checkbox" data-k="signal"'+(pf.signal?' checked':'')+'>매수 신호가 켜진 종목만</label><label class="ck"><input type="checkbox" data-k="low"'+(pf.low?' checked':'')+'>저점권 종목만 (최근 6개월 가격 위치 25% 이하)</label>'+'<div class="sub">BEST '+rows.length+'종목 중 '+L.length+'종목 · 선택한 조건은 다음에 열어도 유지돼요</div>'+(L.length?'<div class="grid">'+L.map(r=>card(r,pv)).join('')+'</div>':'<div class="card empty"><p>조건에 맞는 종목이 없어요. 체크를 하나 풀어 보세요.</p></div>')}
 function vHold(){
   const bt='<label class="btn">보유종목 엑셀 불러오기<input type="file" id="fh" accept=".xlsx,.xls,.csv"></label>';
   if(!hold)return '<h1>보유종목</h1><div class="card empty"><b>보유종목을 불러오면 섹터별로 분석해요</b><p>열 이름에 종목명, 수량이 있으면 되고, 평균단가·현재가·섹터 열이 있으면 수익률과 섹터 비중까지 계산해요.</p>'+bt+'</div>';
@@ -145,8 +153,8 @@ function vHold(){
   +c.list.map(([s,o])=>{const w=o.v/c.tv*100,pp=prof(o.v,o.c);return '<details class="card sec"><summary><div class="top"><b>'+esc(s)+'</b><span>'+f1(w)+'% · <span class="'+sg(pp)+'">'+pc(pp)+'</span></span></div><div class="bar"><i style="width:'+w+'%"></i></div></summary><table>'+o.l.map(i=>'<tr><td>'+esc(i.n)+'</td><td>'+f0(i.q)+'주</td><td class="'+sg(prof(i.c,i.a||i.c))+'">'+pc(prof(i.c,i.a||i.c))+'</td></tr>').join('')+'</table></details>'}).join('')
   +(c.list.length===1&&c.list[0][0]==='미분류'?'<div class="sub">섹터 열이 없어 모두 미분류예요. 엑셀에 “섹터” 열을 추가하면 나눠서 보여드려요.</div>':'')+'<div style="margin-top:12px">'+bt+'</div>'}
 function render(){
-  const v={today:vToday,best:vBest,hold:vHold}[tab]();
-  $('#view').innerHTML=(msg?'<div class="card" role="status">'+esc(msg)+'</div>':'')+v;msg='';
+  const v={today:vToday,best:vBest,hold:vHold,sim:vSim}[tab]();document.documentElement.classList.toggle('web',WEB||innerWidth>=900);
+  $('#view').innerHTML=topbar()+(msg?'<div class="card" role="status">'+esc(msg)+'</div>':'')+v;msg='';
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab))}
 document.addEventListener('click',e=>{
   const t=e.target.closest('nav button');if(t){tab=t.dataset.t;render();scrollTo(0,0);return}
@@ -156,7 +164,108 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.k){pf[t.dataset.k]=t.checked;save();render()}
   else if(t.id==='ds'){pf.date=t.value;save();render()}
   else if(t.id==='fb')loadBest([...t.files]);else if(t.id==='fh'&&t.files[0])loadHold(t.files[0])});
+/*SIMSTART*/
+const FEE=0.00015,TAX=0.002;
+function simRun(PX,sim){
+  const D=PX.dates,ord=sim.orders.map((o,k)=>Object.assign({k},o)).sort((a,b)=>a.di-b.di||a.k-b.k);
+  if(!ord.length)return null;
+  const first=ord[0].di,end=Math.min(first+sim.days,D.length-1);
+  const px=(c,i)=>{const a=PX.px[c]||[];for(let k=i;k>=0;k--)if(a[k]!=null)return a[k];return null};
+  const W=n=>Math.round(n).toLocaleString('ko-KR');
+  let cash=sim.cash,pos={},real=0,fees=0,peak=sim.cash,mdd=0,hist=[],st={};
+  for(let i=first;i<=end;i++){
+    ord.filter(o=>o.di===i).forEach(o=>{
+      const p=px(o.c,i);if(p==null){st[o.k]='미체결: 시세 없음';return}
+      const fill=Math.round(p);
+      if(o.side==='B'){
+        const q=o.mode==='q'?o.v:Math.floor(o.v/(fill*(1+FEE)));
+        if(!(q>0)){st[o.k]='미체결: 수량 0';return}
+        const cost=fill*q*(1+FEE);
+        if(cost>cash+1e-6){st[o.k]='미체결: 예수금 부족';return}
+        cash-=cost;fees+=fill*q*FEE;const x=pos[o.c]||(pos[o.c]={q:0,cost:0});x.q+=q;x.cost+=cost;
+        st[o.k]='체결 '+W(fill)+'원 × '+W(q)+'주';
+      }else{
+        const x=pos[o.c];if(!x||x.q<=0){st[o.k]='미체결: 보유 없음';return}
+        let q=o.mode==='all'?x.q:o.mode==='q'?o.v:Math.floor(o.v/fill);q=Math.min(q,x.q);
+        if(!(q>0)){st[o.k]='미체결: 수량 0';return}
+        const net=fill*q*(1-FEE-TAX),avg=x.cost/x.q;
+        cash+=net;fees+=fill*q*(FEE+TAX);real+=net-avg*q;x.cost-=avg*q;x.q-=q;
+        if(x.q<=0)delete pos[o.c];
+        st[o.k]='체결 '+W(fill)+'원 × '+W(q)+'주';
+      }
+    });
+    let ev=0;for(const c in pos)ev+=pos[c].q*(px(c,i)||0);
+    const tot=cash+ev;peak=Math.max(peak,tot);mdd=Math.min(mdd,(tot/peak-1)*100);
+    hist.push({i,cash,ev,tot});
+  }
+  ord.forEach(o=>{if(!st[o.k])st[o.k]=o.di>end?'미체결: 기간 밖':'미체결'});
+  const last=hist[hist.length-1];
+  const posv=Object.keys(pos).map(c=>{const x=pos[c],lp=px(c,end),avg=x.cost/x.q;return{c,q:x.q,avg,lp,pl:lp?(lp/avg-1)*100:null}});
+  return{hist,st,posv,real,fees,mdd,tot:last.tot,ret:(last.tot/sim.cash-1)*100,first,end};
+}
+/*SIMEND*/
+const WEB=new URLSearchParams(location.search).get('view')==='web';
+if(WEB&&Math.min(screen.width||9999,innerWidth)<700){const m=document.querySelector('meta[name=viewport]');if(m)m.content='width=1000'}
+let PX=store.get('sd_px',null);
+let sim=Object.assign({cash:10000000,days:20,buy:'',sel:[],orders:[],f:{c:'',side:'B',di:-1,mode:'q',v:10}},store.get('sd_sim',{}));
+const saveSim=()=>store.set('sd_sim',sim);
+function topbar(){return '<div class="row" style="margin-bottom:4px"><b class="sp">📈 종목노트</b>'+(WEB?'<button id="tomobile">📱 모바일 화면으로</button>':innerWidth<900?'<button id="toweb">🖥 웹으로 보기 (크롬)</button>':'')+'</div>'}
+function openChrome(){
+  const u=new URL(location.href);u.searchParams.set('view','web');u.hash='';
+  const ua=navigator.userAgent||'';
+  if(/Android/i.test(ua))location.href='intent://'+u.host+u.pathname+u.search+'#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url='+encodeURIComponent(u.href)+';end';
+  else if(/iPhone|iPad|iPod/i.test(ua))location.href='googlechromes://'+u.host+u.pathname+u.search;
+  else window.open(u.href,'_blank')}
+function vSim(){
+  if(!PX||!PX.dates||PX.dates.length<3)return '<h1>가상 매수·매도</h1><div class="card empty"><b>주가 이력 데이터가 아직 없어요</b><p>PC에서 새 버전으로 분석을 한 번 하면 주가 이력(price_data.json)이 웹에 함께 올라가요. 올라간 뒤 새로고침해 주세요.</p></div>';
+  const D=PX.dates,NM=PX.names||{},nm=c=>NM[c]||c;
+  const latest=best[pf.date]||best[Object.keys(best).sort().pop()]||[];
+  let top=latest.map(r=>String(r['종목코드'])).filter(c=>PX.px[c]);if(!top.length)top=Object.keys(PX.px);top=top.slice(0,20);
+  sim.sel=sim.sel.filter(c=>PX.px[c]);if(!sim.sel.length)sim.sel=top.slice(0,3);
+  if(!D.includes(sim.buy))sim.buy=D[Math.max(0,D.length-1-sim.days)];
+  const bi=D.indexOf(sim.buy),f=sim.f;
+  if(!sim.sel.includes(f.c))f.c=sim.sel[0];if(!(f.di>=0&&f.di<D.length))f.di=bi;
+  const opt=(arr,cur,lab)=>arr.map(v=>'<option value="'+esc(v)+'"'+(String(v)===String(cur)?' selected':'')+'>'+esc(lab?lab(v):v)+'</option>').join('');
+  const W=n=>Math.round(n).toLocaleString('ko-KR');
+  let h='<h1>가상 매수·매도</h1><div class="sub">과거 종가로 사고팔았다고 가정해 보는 연습이에요. 배당·호가단위·거래정지는 반영하지 않고 수익을 보장하지 않아요.</div>';
+  h+='<div class="card"><b>① 계좌</b><div class="f"><select id="sm_cash" aria-label="기본자금">'+opt([5e6,1e7,3e7,5e7,1e8],sim.cash,v=>W(v/1e4)+'만원')+'</select><select id="sm_days" aria-label="투자 기간">'+opt([5,10,20,40,60],sim.days,v=>'기간 '+v+'거래일')+'</select></div></div>';
+  h+='<div class="card"><b>② 종목 (눌러서 선택)</b><div class="chips">'+top.map(c=>'<button class="sc'+(sim.sel.includes(c)?' on':'')+'" data-sc="'+c+'">'+(sim.sel.includes(c)?'✓ ':'')+esc(nm(c))+'</button>').join('')+'</div>';
+  h+='<b>③ 매수일</b><div class="f"><select id="sm_buy" aria-label="매수일">'+opt(D.slice(0,-1),sim.buy,fmtD)+'</select><button id="sm_quick" class="pri fx">선택 종목 균등 매수로 시작</button></div></div>';
+  const mode=f.mode;
+  h+='<div class="card"><b>④ 주문 넣기</b><div class="f"><select id="sm_c" aria-label="종목">'+opt(sim.sel,f.c,nm)+'</select><select id="sm_side" aria-label="구분"><option value="B"'+(f.side==='B'?' selected':'')+'>매수</option><option value="S"'+(f.side==='S'?' selected':'')+'>매도</option></select></div>';
+  h+='<div class="f"><select id="sm_di" aria-label="주문일">'+opt(D.map((d,i)=>i),f.di,i=>fmtD(D[i]))+'</select><select id="sm_mode" aria-label="주문 방식">'+opt(['q','a'].concat(f.side==='S'?['all']:[]),mode==='all'&&f.side!=='S'?'q':mode,v=>({q:'수량(주)',a:'금액(원)',all:'전량'}[v]))+'</select>'+(mode==='all'&&f.side==='S'?'':'<input id="sm_v" type="number" min="1" inputmode="numeric" value="'+(f.v||'')+'" aria-label="수량 또는 금액">')+'</div>';
+  const pp=(PX.px[f.c]||[])[f.di];h+='<div class="sub">주문일 종가 '+(pp==null?'없음':W(pp)+'원')+'에 체결돼요.</div>';
+  h+='<div class="f"><button id="sm_add" class="pri">📥 주문 접수</button><button id="sm_undo">↩ 마지막 취소</button><button id="sm_reset">🗑 전체 초기화</button></div></div>';
+  const res=sim.orders.length?simRun(PX,sim):null;
+  if(!res)return h+'<div class="card mut">아직 주문이 없어요. 위에서 <b>선택 종목 균등 매수로 시작</b>을 누르거나 ④에서 직접 주문을 넣어 보세요.</div>';
+  const base=sim.cash,gain=res.tot-base;
+  h+='<h2>결과 ('+fmtD(D[res.first])+' ~ '+fmtD(D[res.end])+')</h2><div class="card"><div class="row"><span class="mut">기본자금</span><span class="sp"></span><b>'+W(base)+'원</b></div><div class="row"><span class="mut">최종 총자산</span><span class="sp"></span><b class="'+sg(gain)+'">'+W(res.tot)+'원 ('+pc(res.ret)+')</b></div><div class="row"><span class="mut">실현손익</span><span class="sp"></span><b class="'+sg(res.real)+'">'+W(res.real)+'원</b></div><div class="row"><span class="mut">수수료·거래세</span><span class="sp"></span><b>'+W(res.fees)+'원</b></div><div class="row"><span class="mut">최대낙폭</span><span class="sp"></span><b class="'+sg(res.mdd)+'">'+f1(res.mdd)+'%</b></div></div>';
+  const v=res.hist.map(x=>x.tot),mn=Math.min(...v,base),mx=Math.max(...v,base),spn=mx-mn||1,Wd=320,Ht=110;
+  const pts=v.map((y,i)=>((v.length>1?i/(v.length-1)*Wd:Wd/2).toFixed(1)+','+(Ht-6-(y-mn)/spn*(Ht-12)).toFixed(1))).join(' '),by=(Ht-6-(base-mn)/spn*(Ht-12)).toFixed(1);
+  h+='<div class="card"><b>총자산 추이</b><svg viewBox="0 0 '+Wd+' '+Ht+'" width="100%" role="img" aria-label="총자산 추이 그래프"><line x1="0" x2="'+Wd+'" y1="'+by+'" y2="'+by+'" stroke="var(--line)" stroke-dasharray="4 3"/><polyline fill="none" stroke="var(--acc)" stroke-width="2" points="'+pts+'"/></svg><div class="sub">점선은 기본자금이에요.</div></div>';
+  if(res.posv.length)h+='<div class="card"><b>보유 현황 (마지막 날 기준)</b><div class="sw"><table>'+res.posv.map(p=>'<tr><td>'+esc(nm(p.c))+'</td><td>'+W(p.q)+'주</td><td>평단 '+W(p.avg)+'</td><td class="'+sg(p.pl)+'">'+pc(p.pl)+'</td></tr>').join('')+'</table></div></div>';
+  h+='<div class="card"><b>주문 내역</b><div class="sw"><table>'+sim.orders.map((o,k)=>'<tr><td>'+fmtD(D[o.di])+'</td><td>'+esc(nm(o.c))+'</td><td>'+(o.side==='B'?'<span class="up">매수</span>':'<span class="dn">매도</span>')+'</td><td>'+esc(res.st[k]||'')+'</td></tr>').join('')+'</table></div></div>';
+  let prev=base;const rows=res.hist.slice(-12);
+  h+='<div class="card"><b>일별 손익 (최근 '+rows.length+'일)</b><div class="sw"><table><tr class="mut"><td>날짜</td><td>총자산</td><td>일손익</td><td>누적</td></tr>'+rows.map((x,k)=>{const pv=k?rows[k-1].tot:(res.hist.length>rows.length?res.hist[res.hist.length-rows.length-1].tot:base),d=x.tot-pv;return '<tr><td>'+fmtD(D[x.i])+'</td><td>'+W(x.tot)+'</td><td class="'+sg(d)+'">'+W(d)+'</td><td class="'+sg(x.tot-base)+'">'+pc((x.tot/base-1)*100)+'</td></tr>'}).join('')+'</table></div></div>';
+  return h}
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.id==='toweb'){openChrome();return}
+  if(b.id==='tomobile'){const u=new URL(location.href);u.searchParams.delete('view');location.href=u.href;return}
+  if(b.dataset.sc){const i=sim.sel.indexOf(b.dataset.sc);i<0?sim.sel.push(b.dataset.sc):sim.sel.splice(i,1);saveSim();render();return}
+  if(b.id==='sm_quick'){const bi=PX.dates.indexOf(sim.buy),n=sim.sel.length;if(!n)return;sim.orders=sim.sel.map(c=>({di:bi,c,side:'B',mode:'a',v:Math.floor(sim.cash*0.98/n)}));sim.f.di=bi;saveSim();render();return}
+  if(b.id==='sm_add'){const f=sim.f,el=$('#sm_v'),v=el?+el.value:0;if(f.mode!=='all'||f.side==='B'){if(!(v>0)){msg='수량이나 금액을 1 이상으로 입력해 주세요.';render();return}}
+    sim.orders.push({di:f.di,c:f.c,side:f.side,mode:(f.side==='B'&&f.mode==='all')?'q':f.mode,v:f.mode==='all'?0:v});f.v=v||f.v;saveSim();render();return}
+  if(b.id==='sm_undo'){sim.orders.pop();saveSim();render();return}
+  if(b.id==='sm_reset'){sim.orders=[];saveSim();render();return}});
+document.addEventListener('change',e=>{const t=e.target;if(!t.id||t.id.slice(0,3)!=='sm_')return;const f=sim.f;
+  if(t.id==='sm_cash'){sim.cash=+t.value;sim.orders=[]}else if(t.id==='sm_days')sim.days=+t.value;else if(t.id==='sm_buy'){sim.buy=t.value;f.di=PX.dates.indexOf(t.value)}
+  else if(t.id==='sm_c')f.c=t.value;else if(t.id==='sm_side'){f.side=t.value;if(f.side==='B'&&f.mode==='all')f.mode='q'}else if(t.id==='sm_di')f.di=+t.value;else if(t.id==='sm_mode')f.mode=t.value;
+  else if(t.id==='sm_v'){f.v=+t.value;saveSim();return}
+  saveSim();render()});
+addEventListener('resize',()=>document.documentElement.classList.toggle('web',WEB||innerWidth>=900));
+
 render();
+fetch('price_data.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.dates){PX=j;store.set('sd_px',j);render()}}).catch(()=>{});
 fetch('best_data.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
   if(!j||typeof j!=='object')return;
   Object.assign(best,j);Object.keys(best).sort().slice(0,-40).forEach(k=>delete best[k]);
