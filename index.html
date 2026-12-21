@@ -65,7 +65,7 @@ input[type=number]{font:inherit;font-size:14px;width:100%;border:1px solid var(-
 const $=s=>document.querySelector(s);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 let best=store.get('sd_best',{}),hold=store.get('sd_hold',null),tab='today',msg='';
-let pf=Object.assign({price:0,nopharma:false,buffett:false,signal:false,low:false,date:''},store.get('sd_pf',{}));
+let pf=Object.assign({price:0,nopharma:false,buffett:false,signal:false,low:false,n:10,date:''},store.get('sd_pf',{}));
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num=v=>{const n=parseFloat(String(v==null?'':v).replace(/[,%\s]/g,''));return isNaN(n)?null:n};
 const f0=n=>n==null?'-':Math.round(n).toLocaleString('ko-KR');
@@ -133,18 +133,18 @@ const prof=(v,c)=>c?(v-c)/c*100:null;
 function vToday(){
   const rows=best[pf.date];
   if(!rows)return '<h1>오늘의 브리핑</h1><div class="card empty"><b>아직 불러온 데이터가 없어요</b><p>PC에서 만든 best20 엑셀을 불러오면 오늘의 종목 순위를 바로 보여드려요.</p><label class="btn">BEST 엑셀 불러오기<input type="file" id="fb" accept=".xlsx,.xls" multiple></label> <button id="demo">예시로 먼저 보기</button></div>';
-  const pv=prevRanks(),top=rows.slice(0,3),neu=pv?rows.filter(r=>pv[r['종목코드']]==null):[];
-  let h='<div class="row"><h1 class="sp">오늘의 브리핑</h1>'+dateSel()+'</div><div class="sub">'+fmtD(pf.date)+' 기준 · BEST '+rows.length+'종목</div>'+LEG+'<h2>상위 3종목</h2>'+'<div class="grid">'+top.map(r=>card(r,pv)).join('')+'</div>';
+  const pv=prevRanks(),top=rows.slice(0,10),neu=pv?rows.filter(r=>pv[r['종목코드']]==null):[];
+  let h='<div class="row"><h1 class="sp">오늘의 브리핑</h1>'+dateSel()+'</div><div class="sub">'+fmtD(pf.date)+' 기준 · BEST '+rows.length+'종목</div>'+LEG+'<h2>상위 10종목</h2>'+'<div class="grid">'+top.map(r=>card(r,pv)).join('')+'</div>';
   if(rows.some(r=>r['매수신호']!=null)){const bs=rows.filter(isBuy);h+='<h2>매수 타이밍 신호 ('+bs.length+')</h2>'+(bs.length?'<div class="grid">'+bs.map(r=>card(r,pv)).join('')+'</div>':'<div class="card mut">오늘은 매수 신호가 켜진 종목이 없어요. 무리하게 사지 않고 기다리는 날이에요.</div>')+'<div class="sub">눌림목(상승추세 중 조정), 돌파(거래량 동반 고점 근접), 과매도 반등을 규칙으로 판정한 참고용 신호예요. 투자 판단과 책임은 본인에게 있어요.</div>'}
   if(pv)h+='<div class="card">'+(neu.length?'전일 대비 새로 들어온 종목: <b>'+neu.map(r=>esc(r['종목명'])).join(', ')+'</b>':'전일과 같은 종목이 유지되고 있어요.')+'</div>';
   if(hold){const c=holdCalc(),p=prof(c.tv,c.tc),big=c.list[0];h+='<h2>내 보유종목</h2><div class="card"><div class="row"><span class="mut">평가금액</span><span class="sp"></span><b>'+f0(c.tv)+'원</b></div><div class="row"><span class="mut">수익률</span><span class="sp"></span><b class="'+sg(p)+'">'+pc(p)+'</b></div>'+(big?'<div class="sub" style="margin-top:6px">가장 큰 섹터는 '+esc(big[0])+'('+f0(big[1].v/c.tv*100)+'%)이에요.</div>':'')+'</div>'}
-  return h+'<p class="sub">아침 8시 자동 알림은 앱 안에서 만들 수 없어요. PC의 오후 3시 수집 결과를 불러온 뒤 이 화면을 열면 최신 브리핑이 보여요.</p><label class="btn">BEST 엑셀 추가로 불러오기<input type="file" id="fb" accept=".xlsx,.xls" multiple></label>'}
+  return h+'<p class="sub">아침 8시 자동 알림은 앱 안에서 만들 수 없어요. PC의 평일 오후 4시 수집 결과를 불러온 뒤 이 화면을 열면 최신 브리핑이 보여요.</p><label class="btn">BEST 엑셀 추가로 불러오기<input type="file" id="fb" accept=".xlsx,.xls" multiple></label>'}
 function vBest(){
   const rows=best[pf.date];if(!rows)return '<h1>BEST 종목</h1><div class="card empty"><p>먼저 오늘 탭에서 BEST 엑셀을 불러와 주세요.</p></div>';
-  const L=rows.filter(pass),pv=prevRanks();
-  return '<div class="row"><h1 class="sp">BEST 종목</h1>'+dateSel()+'</div><div class="chips">'+[[0,'가격 제한 없음'],[200000,'20만원 미만'],[100000,'10만원 미만']].map(o=>'<button class="pr'+(pf.price===o[0]?' on':'')+'" data-p="'+o[0]+'">'+o[1]+'</button>').join('')+'</div>'
+  const L0=rows.filter(pass),L=L0.slice(0,pf.n||10),pv=prevRanks();
+  return '<div class="row"><h1 class="sp">BEST 종목</h1>'+dateSel()+'</div><div class="chips">'+[[0,'가격 제한 없음'],[200000,'20만원 미만'],[100000,'10만원 미만']].map(o=>'<button class="pr'+(pf.price===o[0]?' on':'')+'" data-p="'+o[0]+'">'+o[1]+'</button>').join('')+[10,20].map(n=>'<button class="nb'+((pf.n||10)===n?' on':'')+'" data-n="'+n+'">상위 '+n+'종목</button>').join('')+'</div>'
   +LEG+'<label class="ck"><input type="checkbox" data-k="nopharma"'+(pf.nopharma?' checked':'')+'>제약 관련주 제외 (이름 기준)</label><label class="ck"><input type="checkbox" data-k="buffett"'+(pf.buffett?' checked':'')+'>워런 버핏 기준 (ROE 15%↑, 부채 100%↓, PER 15↓, PBR 1.5↓)</label>'
-  +'<label class="ck"><input type="checkbox" data-k="signal"'+(pf.signal?' checked':'')+'>매수 신호가 켜진 종목만</label><label class="ck"><input type="checkbox" data-k="low"'+(pf.low?' checked':'')+'>저점권 종목만 (최근 6개월 가격 위치 25% 이하)</label>'+'<div class="sub">BEST '+rows.length+'종목 중 '+L.length+'종목 · 선택한 조건은 다음에 열어도 유지돼요</div>'+(L.length?'<div class="grid">'+L.map(r=>card(r,pv)).join('')+'</div>':'<div class="card empty"><p>조건에 맞는 종목이 없어요. 체크를 하나 풀어 보세요.</p></div>')}
+  +'<label class="ck"><input type="checkbox" data-k="signal"'+(pf.signal?' checked':'')+'>매수 신호가 켜진 종목만</label><label class="ck"><input type="checkbox" data-k="low"'+(pf.low?' checked':'')+'>저점권 종목만 (최근 6개월 가격 위치 25% 이하)</label>'+'<div class="sub">BEST '+rows.length+'종목 중 조건에 맞는 '+L0.length+'종목, 그중 상위 '+L.length+'종목을 보여줘요 · 선택은 다음에 열어도 유지돼요</div>'+(L.length?'<div class="grid">'+L.map(r=>card(r,pv)).join('')+'</div>':'<div class="card empty"><p>조건에 맞는 종목이 없어요. 체크를 하나 풀어 보세요.</p></div>')}
 function vHold(){
   const bt='<label class="btn">보유종목 엑셀 불러오기<input type="file" id="fh" accept=".xlsx,.xls,.csv"></label>';
   if(!hold)return '<h1>보유종목</h1><div class="card empty"><b>보유종목을 불러오면 섹터별로 분석해요</b><p>열 이름에 종목명, 수량이 있으면 되고, 평균단가·현재가·섹터 열이 있으면 수익률과 섹터 비중까지 계산해요.</p>'+bt+'</div>';
@@ -206,7 +206,7 @@ function simRun(PX,sim){
 /*SIMEND*/
 const WEB=new URLSearchParams(location.search).get('view')==='web';
 if(WEB&&Math.min(screen.width||9999,innerWidth)<700){const m=document.querySelector('meta[name=viewport]');if(m)m.content='width=1000'}
-let PX=store.get('sd_px',null);
+let PX=store.get('sd_px',null),PXST='loading';
 let sim=Object.assign({cash:10000000,days:20,buy:'',sel:[],orders:[],f:{c:'',side:'B',di:-1,mode:'q',v:10}},store.get('sd_sim',{}));
 const saveSim=()=>store.set('sd_sim',sim);
 function topbar(){return '<div class="row" style="margin-bottom:4px"><b class="sp">📈 종목노트</b>'+(WEB?'<button id="tomobile">📱 모바일 화면으로</button>':innerWidth<900?'<button id="toweb">🖥 웹으로 보기 (크롬)</button>':'')+'</div>'}
@@ -217,7 +217,7 @@ function openChrome(){
   else if(/iPhone|iPad|iPod/i.test(ua))location.href='googlechromes://'+u.host+u.pathname+u.search;
   else window.open(u.href,'_blank')}
 function vSim(){
-  if(!PX||!PX.dates||PX.dates.length<3)return '<h1>가상 매수·매도</h1><div class="card empty"><b>주가 이력 데이터가 아직 없어요</b><p>PC에서 새 버전으로 분석을 한 번 하면 주가 이력(price_data.json)이 웹에 함께 올라가요. 올라간 뒤 새로고침해 주세요.</p></div>';
+  if(!PX||!PX.dates||PX.dates.length<3){const why=PXST==='loading'?'주가 이력을 불러오는 중이에요…':PXST==='404'?'웹에 주가 이력 파일(price_data.json)이 아직 없어요. PC의 새 krx_dashboard.py(약 144KB 이상)로 사이드바 “지금 올리기”를 누르고, 결과에 “가상매매용 주가 이력 N종목 포함”이 보이는지 확인한 뒤 1~2분 후 새로고침해 주세요.':PXST==='net'?'주가 이력을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.':'주가 이력이 너무 적어요(3일 미만). PC에서 다시 분석해 주세요.';return '<h1>가상 매수·매도</h1><div class="card empty"><b>주가 이력 데이터가 없어요</b><p>'+why+'</p></div>'}
   const D=PX.dates,NM=PX.names||{},nm=c=>NM[c]||c;
   const latest=best[pf.date]||best[Object.keys(best).sort().pop()]||[];
   let top=latest.map(r=>String(r['종목코드'])).filter(c=>PX.px[c]);if(!top.length)top=Object.keys(PX.px);top=top.slice(0,20);
@@ -249,6 +249,7 @@ function vSim(){
   h+='<div class="card"><b>일별 손익 (최근 '+rows.length+'일)</b><div class="sw"><table><tr class="mut"><td>날짜</td><td>총자산</td><td>일손익</td><td>누적</td></tr>'+rows.map((x,k)=>{const pv=k?rows[k-1].tot:(res.hist.length>rows.length?res.hist[res.hist.length-rows.length-1].tot:base),d=x.tot-pv;return '<tr><td>'+fmtD(D[x.i])+'</td><td>'+W(x.tot)+'</td><td class="'+sg(d)+'">'+W(d)+'</td><td class="'+sg(x.tot-base)+'">'+pc((x.tot/base-1)*100)+'</td></tr>'}).join('')+'</table></div></div>';
   return h}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.n){pf.n=+b.dataset.n;save();render();return}
   if(b.id==='toweb'){openChrome();return}
   if(b.id==='tomobile'){const u=new URL(location.href);u.searchParams.delete('view');location.href=u.href;return}
   if(b.dataset.sc){const i=sim.sel.indexOf(b.dataset.sc);i<0?sim.sel.push(b.dataset.sc):sim.sel.splice(i,1);saveSim();render();return}
@@ -265,7 +266,7 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.id||t.id.slice(0,3
 addEventListener('resize',()=>document.documentElement.classList.toggle('web',WEB||innerWidth>=900));
 
 render();
-fetch('price_data.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{if(j&&j.dates){PX=j;store.set('sd_px',j);render()}}).catch(()=>{});
+fetch('price_data.json?t='+Date.now(),{cache:'no-store'}).then(r=>{PXST=r.ok?'ok':String(r.status);return r.ok?r.json():null}).then(j=>{if(j&&j.dates){PX=j;store.set('sd_px',j)}render()}).catch(()=>{PXST='net';render()});
 fetch('best_data.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
   if(!j||typeof j!=='object')return;
   Object.assign(best,j);Object.keys(best).sort().slice(0,-40).forEach(k=>delete best[k]);
