@@ -54,6 +54,7 @@ input[type=number]{font:inherit;font-size:14px;width:100%;border:1px solid var(-
 .sc.on{background:var(--acc);color:var(--card);border-color:var(--acc)}.sc{padding:5px 11px;font-size:13px}
 .sw{overflow-x:auto}.sw table td{white-space:nowrap;padding:4px 8px}
 .leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mut);margin:8px 0}.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
+.mk{display:flex;gap:6px}.mkb{font-weight:700}
 .tag{font-size:12px;padding:1px 7px;border-radius:10px;background:var(--accbg);color:var(--acc);margin-left:6px}
 </style>
 </head>
@@ -64,8 +65,19 @@ input[type=number]{font:inherit;font-size:14px;width:100%;border:1px solid var(-
 <script>
 const $=s=>document.querySelector(s);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let best=store.get('sd_best',{}),hold=store.get('sd_hold',null),tab='today',msg='';
-let pf=Object.assign({price:0,nopharma:false,buffett:false,signal:false,low:false,n:10,date:''},store.get('sd_pf',{}));
+let MK=store.get('sd_mk','kr'),SF=()=>MK==='us'?'_us':'';
+let best={},hold=null,tab='today',msg='',pf={},PX=null,PXST='loading',sim={},FEE=0.00015,TAX=0.002;
+const PFDEF={price:0,nopharma:false,buffett:false,signal:false,low:false,n:10,date:''};
+function loadState(){
+  best=store.get('sd_best'+SF(),{});hold=store.get('sd_hold'+SF(),null);pf=Object.assign({},PFDEF,store.get('sd_pf'+SF(),{}));
+  PX=store.get('sd_px'+SF(),null);PXST='loading';
+  sim=Object.assign({cash:MK==='us'?10000:10000000,days:20,buy:'',sel:[],orders:[],f:{c:'',side:'B',di:-1,mode:'q',v:10}},store.get('sd_sim'+SF(),{}));
+  FEE=MK==='us'?0.0025:0.00015;TAX=MK==='us'?0:0.002}
+const PK=()=>MK==='us'?'종가($)':'종가(원)';
+const Mn=n=>{if(n==null||isNaN(n))return '-';if(MK!=='us')return f0(n)+'원';const a=Math.abs(n),d=a<1000?2:0;return (n<0?'-':'')+'$'+a.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d})};
+const Pp=n=>n==null?'-':(MK==='us'?'$'+n.toFixed(2):Math.round(n).toLocaleString('ko-KR')+'원');
+const Wn=n=>MK==='us'?n.toLocaleString('en-US',{maximumFractionDigits:2}):Math.round(n).toLocaleString('ko-KR');
+const PH_US=/pharma|therapeutic|biotech|bioscience|medic|health|oncolog|genom|\blabs?\b/i;
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num=v=>{const n=parseFloat(String(v==null?'':v).replace(/[,%\s]/g,''));return isNaN(n)?null:n};
 const f0=n=>n==null?'-':Math.round(n).toLocaleString('ko-KR');
@@ -77,7 +89,9 @@ const fmtD=d=>d.length===8?d.slice(0,4)+'.'+d.slice(4,6)+'.'+d.slice(6):d;
 const DEMO=[['예시종목 가',1,'KOSPI',82.4,3,1.2,18.2,35,9.8,1.1,52000,2.1],['예시종목 나',2,'KOSDAQ',79.9,3,-0.8,16.5,60,11.2,1.4,34500,-1.3],['예시종목 다',3,'KOSPI',77.1,2,0.4,12.1,140,8.4,0.9,128000,0.6],['예시종목 라제약',4,'KOSPI',75.3,1,2.2,21,20,22,3.2,76000,3.4]]
 .map(r=>({'순위':r[1],'종목명':r[0],'종목코드':'00000'+r[1],'시장':r[2],'최종점수':r[3],'재무점수':r[3]-2,'추세점수':r[3]+1,'추세판정':'상승추세','ROE(%)':r[6],'부채비율(%)':r[7],'PER':r[8],'PBR':r[9],'종가(원)':r[10],'등락률(%)':r[5],'1개월수익률(%)':r[11],'추이요약':'예시 데이터입니다','배당추이':'꾸준히 지급'}));
 
-function save(){store.set('sd_best',best);store.set('sd_hold',hold);store.set('sd_pf',pf)}
+const DEMO_US=DEMO.map((r,i)=>{const o=Object.assign({},r,{'종목명':'Example '+'ABCD'[i],'종목코드':'EX'+(i+1),'시장':'NASDAQ','종가($)':[182.4,96.15,254.8,141.0][i]});delete o['종가(원)'];return o});
+loadState();
+function save(){store.set('sd_best'+SF(),best);store.set('sd_hold'+SF(),hold);store.set('sd_pf'+SF(),pf)}
 function readFile(file){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>{try{ok(XLSX.read(r.result,{type:'array'}))}catch(e){no(e)}};r.onerror=no;r.readAsArrayBuffer(file)})}
 async function loadBest(files){
   for(const f of files){try{
@@ -93,18 +107,18 @@ async function loadHold(f){
     const keys=Object.keys(rows[0]||{}),k=re=>keys.find(c=>re.test(c));
     const kn=k(/종목명|종목|name/i),kq=k(/수량|보유/),ka=k(/평균|매입|매수|단가/),kc=k(/현재가|종가|시세/),ks=k(/섹터|업종|sector/i);
     if(!kn||!kq){msg='종목명과 수량 열이 필요해요. 열 이름에 “종목명”, “수량”이 들어가게 해 주세요. (평균단가, 현재가, 섹터 열은 있으면 함께 분석해요)';render();return}
-    const px={};Object.values(best).forEach(a=>a.forEach(r=>{px[r['종목명']]=num(r['종가(원)'])}));
+    const px={};Object.values(best).forEach(a=>a.forEach(r=>{px[r['종목명']]=num(r[PK()])}));
     hold={name:f.name,items:rows.filter(r=>r[kn]).map(r=>{const q=num(r[kq])||0,a=ka?num(r[ka]):null,c=(kc?num(r[kc]):null)||px[r[kn]]||a||0;
       return{n:String(r[kn]),q,a,c,s:(ks&&r[ks])?String(r[ks]):'미분류'}})};
     msg=hold.items.length+'개 보유종목을 불러왔어요.'}catch(e){msg='보유종목 파일을 읽지 못했어요. 엑셀 또는 CSV 파일인지 확인해 주세요.'}
   save();render()}
 
 function pass(r){
-  const p=num(r['종가(원)']);
+  const p=num(r[PK()]);
   if(pf.signal&&!isBuy(r))return false;
   if(pf.low&&!(num(r['가격위치(%)'])!=null&&num(r['가격위치(%)'])<=25))return false;
   if(pf.price&&!(p!=null&&p<pf.price))return false;
-  if(pf.nopharma&&PH.test(r['종목명']||''))return false;
+  if(pf.nopharma&&(MK==='us'?(PH_US.test(r['종목명']||'')||/health/i.test(r['섹터']||'')):PH.test(r['종목명']||'')))return false;
   if(pf.buffett){const roe=num(r['ROE(%)']),de=num(r['부채비율(%)']),per=num(r['PER']),pb=num(r['PBR']);
     if(!(roe!=null&&roe>=15&&de!=null&&de<=100&&per!=null&&per>0&&per<=15&&pb!=null&&pb>0&&pb<=1.5))return false}
   return true}
@@ -121,7 +135,7 @@ const gauge=r=>{const p=num(r['가격위치(%)']);if(p==null)return '';const lu=
   return '<div class="pos" title="최근 6개월 가격 범위에서 현재 위치"><i style="left:'+Math.max(2,Math.min(98,p))+'%"></i></div><div class="pl"><span>6개월 저점</span><b>'+posL(p)+(lu!=null?' · 저점 대비 +'+f1(lu)+'%':'')+'</b><span>고점</span></div>'};
 function card(r,pv,open){
   const sc=num(r['최종점수'])||0,ch=num(r['등락률(%)']);
-  return '<details class="card'+sgc(r)+'"><summary><div class="row"><span class="rk">'+esc(r['순위'])+'</span><div class="sp"><div class="nm">'+esc(r['종목명'])+chg(r,pv)+badge(r)+'</div><div class="sub">'+esc(r['종목코드'])+' · '+esc(r['시장'])+'</div></div><div style="text-align:right"><div class="nm">'+f0(num(r['종가(원)']))+'원</div><div class="'+sg(ch)+'">'+pc(ch)+'</div></div></div>'
+  return '<details class="card'+sgc(r)+'"><summary><div class="row"><span class="rk">'+esc(r['순위'])+'</span><div class="sp"><div class="nm">'+esc(r['종목명'])+chg(r,pv)+badge(r)+'</div><div class="sub">'+esc(r['종목코드'])+' · '+esc(r['시장'])+(r['섹터']?' · '+esc(r['섹터']):'')+'</div></div><div style="text-align:right"><div class="nm">'+Pp(num(r[PK()]))+'</div><div class="'+sg(ch)+'">'+pc(ch)+'</div></div></div>'
   +'<div class="bar"><i style="width:'+Math.max(4,Math.min(100,sc))+'%"></i></div>'
   +'<div class="met"><span>점수 <b>'+f1(sc)+'</b></span><span>ROE <b>'+f1(num(r['ROE(%)']))+'</b></span><span>PER <b>'+f1(num(r['PER']))+'</b></span><span>PBR <b>'+f1(num(r['PBR']))+'</b></span><span>부채 <b>'+f0(num(r['부채비율(%)']))+'%</b></span></div>'+gauge(r)+'</summary>'
   +'<div class="more">'+esc(r['추세판정']||'')+' — '+esc(r['추이요약']||'추이 정보 없음')+'<br>1개월 '+pc(num(r['1개월수익률(%)']))+' · 3개월 '+pc(num(r['3개월수익률(%)']))+' · 고점대비 '+pc(num(r['고점대비(%)']))+(r['신호사유']?'<br><b>신호</b> '+esc(r['매수신호'])+' — '+esc(r['신호사유']):'')+'<br>배당: '+esc(r['배당추이']||'-')+' · 재무기준 '+esc(r['재무기준']||'-')+'</div></details>'}
@@ -134,22 +148,22 @@ function vToday(){
   const rows=best[pf.date];
   if(!rows)return '<h1>오늘의 브리핑</h1><div class="card empty"><b>아직 불러온 데이터가 없어요</b><p>PC에서 만든 best20 엑셀을 불러오면 오늘의 종목 순위를 바로 보여드려요.</p><label class="btn">BEST 엑셀 불러오기<input type="file" id="fb" accept=".xlsx,.xls" multiple></label> <button id="demo">예시로 먼저 보기</button></div>';
   const pv=prevRanks(),top=rows.slice(0,10),neu=pv?rows.filter(r=>pv[r['종목코드']]==null):[];
-  let h='<div class="row"><h1 class="sp">오늘의 브리핑</h1>'+dateSel()+'</div><div class="sub">'+fmtD(pf.date)+' 기준 · BEST '+rows.length+'종목</div>'+LEG+'<h2>상위 10종목</h2>'+'<div class="grid">'+top.map(r=>card(r,pv)).join('')+'</div>';
+  let h='<div class="row"><h1 class="sp">오늘의 브리핑</h1>'+dateSel()+'</div><div class="sub">'+(MK==='us'?'🇺🇸 미국 · ':'')+fmtD(pf.date)+' 기준 · BEST '+rows.length+'종목</div>'+LEG+'<h2>상위 10종목</h2>'+'<div class="grid">'+top.map(r=>card(r,pv)).join('')+'</div>';
   if(rows.some(r=>r['매수신호']!=null)){const bs=rows.filter(isBuy);h+='<h2>매수 타이밍 신호 ('+bs.length+')</h2>'+(bs.length?'<div class="grid">'+bs.map(r=>card(r,pv)).join('')+'</div>':'<div class="card mut">오늘은 매수 신호가 켜진 종목이 없어요. 무리하게 사지 않고 기다리는 날이에요.</div>')+'<div class="sub">눌림목(상승추세 중 조정), 돌파(거래량 동반 고점 근접), 과매도 반등을 규칙으로 판정한 참고용 신호예요. 투자 판단과 책임은 본인에게 있어요.</div>'}
   if(pv)h+='<div class="card">'+(neu.length?'전일 대비 새로 들어온 종목: <b>'+neu.map(r=>esc(r['종목명'])).join(', ')+'</b>':'전일과 같은 종목이 유지되고 있어요.')+'</div>';
-  if(hold){const c=holdCalc(),p=prof(c.tv,c.tc),big=c.list[0];h+='<h2>내 보유종목</h2><div class="card"><div class="row"><span class="mut">평가금액</span><span class="sp"></span><b>'+f0(c.tv)+'원</b></div><div class="row"><span class="mut">수익률</span><span class="sp"></span><b class="'+sg(p)+'">'+pc(p)+'</b></div>'+(big?'<div class="sub" style="margin-top:6px">가장 큰 섹터는 '+esc(big[0])+'('+f0(big[1].v/c.tv*100)+'%)이에요.</div>':'')+'</div>'}
-  return h+'<p class="sub">아침 8시 자동 알림은 앱 안에서 만들 수 없어요. PC의 평일 오후 4시 수집 결과를 불러온 뒤 이 화면을 열면 최신 브리핑이 보여요.</p><label class="btn">BEST 엑셀 추가로 불러오기<input type="file" id="fb" accept=".xlsx,.xls" multiple></label>'}
+  if(hold){const c=holdCalc(),p=prof(c.tv,c.tc),big=c.list[0];h+='<h2>내 보유종목</h2><div class="card"><div class="row"><span class="mut">평가금액</span><span class="sp"></span><b>'+Mn(c.tv)+'</b></div><div class="row"><span class="mut">수익률</span><span class="sp"></span><b class="'+sg(p)+'">'+pc(p)+'</b></div>'+(big?'<div class="sub" style="margin-top:6px">가장 큰 섹터는 '+esc(big[0])+'('+f0(big[1].v/c.tv*100)+'%)이에요.</div>':'')+'</div>'}
+  return h+'<p class="sub">'+(MK==='us'?'아침 알림은 앱 안에서 만들 수 없어요. PC가 미국장 마감 후(한국시간 아침) 수집한 결과를 불러온 뒤 이 화면을 열면 최신 브리핑이 보여요.':'아침 8시 자동 알림은 앱 안에서 만들 수 없어요. PC의 평일 오후 4시 수집 결과를 불러온 뒤 이 화면을 열면 최신 브리핑이 보여요.')+'</p><label class="btn">BEST 엑셀 추가로 불러오기<input type="file" id="fb" accept=".xlsx,.xls" multiple></label>'}
 function vBest(){
   const rows=best[pf.date];if(!rows)return '<h1>BEST 종목</h1><div class="card empty"><p>먼저 오늘 탭에서 BEST 엑셀을 불러와 주세요.</p></div>';
   const L0=rows.filter(pass),L=L0.slice(0,pf.n||10),pv=prevRanks();
-  return '<div class="row"><h1 class="sp">BEST 종목</h1>'+dateSel()+'</div><div class="chips">'+[[0,'가격 제한 없음'],[200000,'20만원 미만'],[100000,'10만원 미만']].map(o=>'<button class="pr'+(pf.price===o[0]?' on':'')+'" data-p="'+o[0]+'">'+o[1]+'</button>').join('')+[10,20].map(n=>'<button class="nb'+((pf.n||10)===n?' on':'')+'" data-n="'+n+'">상위 '+n+'종목</button>').join('')+'</div>'
-  +LEG+'<label class="ck"><input type="checkbox" data-k="nopharma"'+(pf.nopharma?' checked':'')+'>제약 관련주 제외 (이름 기준)</label><label class="ck"><input type="checkbox" data-k="buffett"'+(pf.buffett?' checked':'')+'>워런 버핏 기준 (ROE 15%↑, 부채 100%↓, PER 15↓, PBR 1.5↓)</label>'
+  return '<div class="row"><h1 class="sp">BEST 종목</h1>'+dateSel()+'</div><div class="chips">'+(MK==='us'?[[0,'가격 제한 없음'],[200,'$200 미만'],[100,'$100 미만']]:[[0,'가격 제한 없음'],[200000,'20만원 미만'],[100000,'10만원 미만']]).map(o=>'<button class="pr'+(pf.price===o[0]?' on':'')+'" data-p="'+o[0]+'">'+o[1]+'</button>').join('')+[10,20].map(n=>'<button class="nb'+((pf.n||10)===n?' on':'')+'" data-n="'+n+'">상위 '+n+'종목</button>').join('')+'</div>'
+  +LEG+'<label class="ck"><input type="checkbox" data-k="nopharma"'+(pf.nopharma?' checked':'')+'>'+(MK==='us'?'제약·헬스케어 제외 (이름·섹터 기준)':'제약 관련주 제외 (이름 기준)')+'</label><label class="ck"><input type="checkbox" data-k="buffett"'+(pf.buffett?' checked':'')+'>워런 버핏 기준 (ROE 15%↑, 부채 100%↓, PER 15↓, PBR 1.5↓)</label>'
   +'<label class="ck"><input type="checkbox" data-k="signal"'+(pf.signal?' checked':'')+'>매수 신호가 켜진 종목만</label><label class="ck"><input type="checkbox" data-k="low"'+(pf.low?' checked':'')+'>저점권 종목만 (최근 6개월 가격 위치 25% 이하)</label>'+'<div class="sub">BEST '+rows.length+'종목 중 조건에 맞는 '+L0.length+'종목, 그중 상위 '+L.length+'종목을 보여줘요 · 선택은 다음에 열어도 유지돼요</div>'+(L.length?'<div class="grid">'+L.map(r=>card(r,pv)).join('')+'</div>':'<div class="card empty"><p>조건에 맞는 종목이 없어요. 체크를 하나 풀어 보세요.</p></div>')}
 function vHold(){
   const bt='<label class="btn">보유종목 엑셀 불러오기<input type="file" id="fh" accept=".xlsx,.xls,.csv"></label>';
   if(!hold)return '<h1>보유종목</h1><div class="card empty"><b>보유종목을 불러오면 섹터별로 분석해요</b><p>열 이름에 종목명, 수량이 있으면 되고, 평균단가·현재가·섹터 열이 있으면 수익률과 섹터 비중까지 계산해요.</p>'+bt+'</div>';
   const c=holdCalc(),p=prof(c.tv,c.tc);
-  return '<h1>보유종목</h1><div class="sub">'+esc(hold.name)+'</div><div class="card"><div class="row"><span class="mut">평가금액</span><span class="sp"></span><b>'+f0(c.tv)+'원</b></div><div class="row"><span class="mut">손익</span><span class="sp"></span><b class="'+sg(p)+'">'+f0(c.tv-c.tc)+'원 ('+pc(p)+')</b></div></div><h2>섹터별 비중</h2>'
+  return '<h1>보유종목</h1><div class="sub">'+esc(hold.name)+'</div><div class="card"><div class="row"><span class="mut">평가금액</span><span class="sp"></span><b>'+Mn(c.tv)+'</b></div><div class="row"><span class="mut">손익</span><span class="sp"></span><b class="'+sg(p)+'">'+Mn(c.tv-c.tc)+' ('+pc(p)+')</b></div></div><h2>섹터별 비중</h2>'
   +c.list.map(([s,o])=>{const w=o.v/c.tv*100,pp=prof(o.v,o.c);return '<details class="card sec"><summary><div class="top"><b>'+esc(s)+'</b><span>'+f1(w)+'% · <span class="'+sg(pp)+'">'+pc(pp)+'</span></span></div><div class="bar"><i style="width:'+w+'%"></i></div></summary><table>'+o.l.map(i=>'<tr><td>'+esc(i.n)+'</td><td>'+f0(i.q)+'주</td><td class="'+sg(prof(i.c,i.a||i.c))+'">'+pc(prof(i.c,i.a||i.c))+'</td></tr>').join('')+'</table></details>'}).join('')
   +(c.list.length===1&&c.list[0][0]==='미분류'?'<div class="sub">섹터 열이 없어 모두 미분류예요. 엑셀에 “섹터” 열을 추가하면 나눠서 보여드려요.</div>':'')+'<div style="margin-top:12px">'+bt+'</div>'}
 function render(){
@@ -157,15 +171,15 @@ function render(){
   $('#view').innerHTML=topbar()+(msg?'<div class="card" role="status">'+esc(msg)+'</div>':'')+v;msg='';
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab))}
 document.addEventListener('click',e=>{
+  const mk=e.target.closest('button.mkb');if(mk){setMarket(mk.dataset.mk);return}
   const t=e.target.closest('nav button');if(t){tab=t.dataset.t;render();scrollTo(0,0);return}
   const p=e.target.closest('button.pr');if(p){pf.price=+p.dataset.p;save();render();return}
-  if(e.target.id==='demo'){best={'20261219':DEMO};pf.date='20261219';msg='예시 데이터예요. 실제 엑셀을 불러오면 바뀝니다.';save();render()}});
+  if(e.target.id==='demo'){best={'20261219':MK==='us'?DEMO_US:DEMO};pf.date='20261219';msg='예시 데이터예요. 실제 엑셀을 불러오면 바뀝니다.';save();render()}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.dataset.k){pf[t.dataset.k]=t.checked;save();render()}
   else if(t.id==='ds'){pf.date=t.value;save();render()}
   else if(t.id==='fb')loadBest([...t.files]);else if(t.id==='fh'&&t.files[0])loadHold(t.files[0])});
 /*SIMSTART*/
-const FEE=0.00015,TAX=0.002;
 function simRun(PX,sim){
   const D=PX.dates,ord=sim.orders.map((o,k)=>Object.assign({k},o)).sort((a,b)=>a.di-b.di||a.k-b.k);
   if(!ord.length)return null;
@@ -176,14 +190,14 @@ function simRun(PX,sim){
   for(let i=first;i<=end;i++){
     ord.filter(o=>o.di===i).forEach(o=>{
       const p=px(o.c,i);if(p==null){st[o.k]='미체결: 시세 없음';return}
-      const fill=Math.round(p);
+      const fill=MK==='us'?Math.round(p*100)/100:Math.round(p);
       if(o.side==='B'){
         const q=o.mode==='q'?o.v:Math.floor(o.v/(fill*(1+FEE)));
         if(!(q>0)){st[o.k]='미체결: 수량 0';return}
         const cost=fill*q*(1+FEE);
         if(cost>cash+1e-6){st[o.k]='미체결: 예수금 부족';return}
         cash-=cost;fees+=fill*q*FEE;const x=pos[o.c]||(pos[o.c]={q:0,cost:0});x.q+=q;x.cost+=cost;
-        st[o.k]='체결 '+W(fill)+'원 × '+W(q)+'주';
+        st[o.k]='체결 '+Pp(fill)+' × '+W(q)+'주';
       }else{
         const x=pos[o.c];if(!x||x.q<=0){st[o.k]='미체결: 보유 없음';return}
         let q=o.mode==='all'?x.q:o.mode==='q'?o.v:Math.floor(o.v/fill);q=Math.min(q,x.q);
@@ -191,7 +205,7 @@ function simRun(PX,sim){
         const net=fill*q*(1-FEE-TAX),avg=x.cost/x.q;
         cash+=net;fees+=fill*q*(FEE+TAX);real+=net-avg*q;x.cost-=avg*q;x.q-=q;
         if(x.q<=0)delete pos[o.c];
-        st[o.k]='체결 '+W(fill)+'원 × '+W(q)+'주';
+        st[o.k]='체결 '+Pp(fill)+' × '+W(q)+'주';
       }
     });
     let ev=0;for(const c in pos)ev+=pos[c].q*(px(c,i)||0);
@@ -206,10 +220,9 @@ function simRun(PX,sim){
 /*SIMEND*/
 const WEB=new URLSearchParams(location.search).get('view')==='web';
 if(WEB&&Math.min(screen.width||9999,innerWidth)<700){const m=document.querySelector('meta[name=viewport]');if(m)m.content='width=1000'}
-let PX=store.get('sd_px',null),PXST='loading';
-let sim=Object.assign({cash:10000000,days:20,buy:'',sel:[],orders:[],f:{c:'',side:'B',di:-1,mode:'q',v:10}},store.get('sd_sim',{}));
-const saveSim=()=>store.set('sd_sim',sim);
-function topbar(){return '<div class="row" style="margin-bottom:4px"><b class="sp">📈 종목노트</b>'+(WEB?'<button id="tomobile">📱 모바일 화면으로</button>':innerWidth<900?'<button id="toweb">🖥 웹으로 보기 (크롬)</button>':'')+'</div>'}
+const saveSim=()=>store.set('sd_sim'+SF(),sim);
+function topbar(){return '<div class="row" style="margin-bottom:8px"><div class="mk" role="tablist" aria-label="시장 선택"><button class="mkb'+(MK==='kr'?' on':'')+'" data-mk="kr" role="tab" aria-selected="'+(MK==='kr')+'">🇰🇷 국내주식</button><button class="mkb'+(MK==='us'?' on':'')+'" data-mk="us" role="tab" aria-selected="'+(MK==='us')+'">🇺🇸 미국주식</button></div><span class="sp"></span>'+(WEB?'<button id="tomobile">📱 모바일 화면으로</button>':innerWidth<900?'<button id="toweb">🖥 웹으로 보기 (크롬)</button>':'')+'</div>'}
+function setMarket(m){if(m===MK)return;MK=m;store.set('sd_mk',MK);loadState();msg='';render();fetchData();scrollTo(0,0)}
 function openChrome(){
   const u=new URL(location.href);u.searchParams.set('view','web');u.hash='';
   const ua=navigator.userAgent||'';
@@ -217,7 +230,7 @@ function openChrome(){
   else if(/iPhone|iPad|iPod/i.test(ua))location.href='googlechromes://'+u.host+u.pathname+u.search;
   else window.open(u.href,'_blank')}
 function vSim(){
-  if(!PX||!PX.dates||PX.dates.length<3){const why=PXST==='loading'?'주가 이력을 불러오는 중이에요…':PXST==='404'?'웹에 주가 이력 파일(price_data.json)이 아직 없어요. PC의 새 krx_dashboard.py(약 144KB 이상)로 사이드바 “지금 올리기”를 누르고, 결과에 “가상매매용 주가 이력 N종목 포함”이 보이는지 확인한 뒤 1~2분 후 새로고침해 주세요.':PXST==='net'?'주가 이력을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.':'주가 이력이 너무 적어요(3일 미만). PC에서 다시 분석해 주세요.';return '<h1>가상 매수·매도</h1><div class="card empty"><b>주가 이력 데이터가 없어요</b><p>'+why+'</p></div>'}
+  if(!PX||!PX.dates||PX.dates.length<3){const why=PXST==='loading'?'주가 이력을 불러오는 중이에요…':PXST==='404'?'웹에 주가 이력 파일(price_data'+SF()+'.json)이 아직 없어요. PC의 새 krx_dashboard.py(약 144KB 이상)로 사이드바 “지금 올리기”를 누르고, 결과에 “가상매매용 주가 이력 N종목 포함”이 보이는지 확인한 뒤 1~2분 후 새로고침해 주세요.':PXST==='net'?'주가 이력을 불러오지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요.':'주가 이력이 너무 적어요(3일 미만). PC에서 다시 분석해 주세요.';return '<h1>가상 매수·매도</h1><div class="card empty"><b>주가 이력 데이터가 없어요</b><p>'+why+'</p></div>'}
   const D=PX.dates,NM=PX.names||{},nm=c=>NM[c]||c;
   const latest=best[pf.date]||best[Object.keys(best).sort().pop()]||[];
   let top=latest.map(r=>String(r['종목코드'])).filter(c=>PX.px[c]);if(!top.length)top=Object.keys(PX.px);top=top.slice(0,20);
@@ -228,25 +241,25 @@ function vSim(){
   const opt=(arr,cur,lab)=>arr.map(v=>'<option value="'+esc(v)+'"'+(String(v)===String(cur)?' selected':'')+'>'+esc(lab?lab(v):v)+'</option>').join('');
   const W=n=>Math.round(n).toLocaleString('ko-KR');
   let h='<h1>가상 매수·매도</h1><div class="sub">과거 종가로 사고팔았다고 가정해 보는 연습이에요. 배당·호가단위·거래정지는 반영하지 않고 수익을 보장하지 않아요.</div>';
-  h+='<div class="card"><b>① 계좌</b><div class="f"><select id="sm_cash" aria-label="기본자금">'+opt([5e6,1e7,3e7,5e7,1e8],sim.cash,v=>W(v/1e4)+'만원')+'</select><select id="sm_days" aria-label="투자 기간">'+opt([5,10,20,40,60],sim.days,v=>'기간 '+v+'거래일')+'</select></div></div>';
+  h+='<div class="card"><b>① 계좌</b><div class="f"><select id="sm_cash" aria-label="기본자금">'+opt(MK==='us'?[5e3,1e4,3e4,5e4,1e5]:[5e6,1e7,3e7,5e7,1e8],sim.cash,v=>MK==='us'?'$'+W(v):W(v/1e4)+'만원')+'</select><select id="sm_days" aria-label="투자 기간">'+opt([5,10,20,40,60],sim.days,v=>'기간 '+v+'거래일')+'</select></div></div>';
   h+='<div class="card"><b>② 종목 (눌러서 선택)</b><div class="chips">'+top.map(c=>'<button class="sc'+(sim.sel.includes(c)?' on':'')+'" data-sc="'+c+'">'+(sim.sel.includes(c)?'✓ ':'')+esc(nm(c))+'</button>').join('')+'</div>';
   h+='<b>③ 매수일</b><div class="f"><select id="sm_buy" aria-label="매수일">'+opt(D.slice(0,-1),sim.buy,fmtD)+'</select><button id="sm_quick" class="pri fx">선택 종목 균등 매수로 시작</button></div></div>';
   const mode=f.mode;
   h+='<div class="card"><b>④ 주문 넣기</b><div class="f"><select id="sm_c" aria-label="종목">'+opt(sim.sel,f.c,nm)+'</select><select id="sm_side" aria-label="구분"><option value="B"'+(f.side==='B'?' selected':'')+'>매수</option><option value="S"'+(f.side==='S'?' selected':'')+'>매도</option></select></div>';
-  h+='<div class="f"><select id="sm_di" aria-label="주문일">'+opt(D.map((d,i)=>i),f.di,i=>fmtD(D[i]))+'</select><select id="sm_mode" aria-label="주문 방식">'+opt(['q','a'].concat(f.side==='S'?['all']:[]),mode==='all'&&f.side!=='S'?'q':mode,v=>({q:'수량(주)',a:'금액(원)',all:'전량'}[v]))+'</select>'+(mode==='all'&&f.side==='S'?'':'<input id="sm_v" type="number" min="1" inputmode="numeric" value="'+(f.v||'')+'" aria-label="수량 또는 금액">')+'</div>';
-  const pp=(PX.px[f.c]||[])[f.di];h+='<div class="sub">주문일 종가 '+(pp==null?'없음':W(pp)+'원')+'에 체결돼요.</div>';
+  h+='<div class="f"><select id="sm_di" aria-label="주문일">'+opt(D.map((d,i)=>i),f.di,i=>fmtD(D[i]))+'</select><select id="sm_mode" aria-label="주문 방식">'+opt(['q','a'].concat(f.side==='S'?['all']:[]),mode==='all'&&f.side!=='S'?'q':mode,v=>({q:'수량(주)',a:MK==='us'?'금액($)':'금액(원)',all:'전량'}[v]))+'</select>'+(mode==='all'&&f.side==='S'?'':'<input id="sm_v" type="number" min="1" inputmode="numeric" value="'+(f.v||'')+'" aria-label="수량 또는 금액">')+'</div>';
+  const pp=(PX.px[f.c]||[])[f.di];h+='<div class="sub">주문일 종가 '+(pp==null?'없음':Pp(pp))+'에 체결돼요.</div>';
   h+='<div class="f"><button id="sm_add" class="pri">📥 주문 접수</button><button id="sm_undo">↩ 마지막 취소</button><button id="sm_reset">🗑 전체 초기화</button></div></div>';
   const res=sim.orders.length?simRun(PX,sim):null;
   if(!res)return h+'<div class="card mut">아직 주문이 없어요. 위에서 <b>선택 종목 균등 매수로 시작</b>을 누르거나 ④에서 직접 주문을 넣어 보세요.</div>';
   const base=sim.cash,gain=res.tot-base;
-  h+='<h2>결과 ('+fmtD(D[res.first])+' ~ '+fmtD(D[res.end])+')</h2><div class="card"><div class="row"><span class="mut">기본자금</span><span class="sp"></span><b>'+W(base)+'원</b></div><div class="row"><span class="mut">최종 총자산</span><span class="sp"></span><b class="'+sg(gain)+'">'+W(res.tot)+'원 ('+pc(res.ret)+')</b></div><div class="row"><span class="mut">실현손익</span><span class="sp"></span><b class="'+sg(res.real)+'">'+W(res.real)+'원</b></div><div class="row"><span class="mut">수수료·거래세</span><span class="sp"></span><b>'+W(res.fees)+'원</b></div><div class="row"><span class="mut">최대낙폭</span><span class="sp"></span><b class="'+sg(res.mdd)+'">'+f1(res.mdd)+'%</b></div></div>';
+  h+='<h2>결과 ('+fmtD(D[res.first])+' ~ '+fmtD(D[res.end])+')</h2><div class="card"><div class="row"><span class="mut">기본자금</span><span class="sp"></span><b>'+Mn(base)+'</b></div><div class="row"><span class="mut">최종 총자산</span><span class="sp"></span><b class="'+sg(gain)+'">'+Mn(res.tot)+' ('+pc(res.ret)+')</b></div><div class="row"><span class="mut">실현손익</span><span class="sp"></span><b class="'+sg(res.real)+'">'+Mn(res.real)+'</b></div><div class="row"><span class="mut">수수료·거래세</span><span class="sp"></span><b>'+Mn(res.fees)+'</b></div><div class="row"><span class="mut">최대낙폭</span><span class="sp"></span><b class="'+sg(res.mdd)+'">'+f1(res.mdd)+'%</b></div></div>';
   const v=res.hist.map(x=>x.tot),mn=Math.min(...v,base),mx=Math.max(...v,base),spn=mx-mn||1,Wd=320,Ht=110;
   const pts=v.map((y,i)=>((v.length>1?i/(v.length-1)*Wd:Wd/2).toFixed(1)+','+(Ht-6-(y-mn)/spn*(Ht-12)).toFixed(1))).join(' '),by=(Ht-6-(base-mn)/spn*(Ht-12)).toFixed(1);
   h+='<div class="card"><b>총자산 추이</b><svg viewBox="0 0 '+Wd+' '+Ht+'" width="100%" role="img" aria-label="총자산 추이 그래프"><line x1="0" x2="'+Wd+'" y1="'+by+'" y2="'+by+'" stroke="var(--line)" stroke-dasharray="4 3"/><polyline fill="none" stroke="var(--acc)" stroke-width="2" points="'+pts+'"/></svg><div class="sub">점선은 기본자금이에요.</div></div>';
-  if(res.posv.length)h+='<div class="card"><b>보유 현황 (마지막 날 기준)</b><div class="sw"><table>'+res.posv.map(p=>'<tr><td>'+esc(nm(p.c))+'</td><td>'+W(p.q)+'주</td><td>평단 '+W(p.avg)+'</td><td class="'+sg(p.pl)+'">'+pc(p.pl)+'</td></tr>').join('')+'</table></div></div>';
+  if(res.posv.length)h+='<div class="card"><b>보유 현황 (마지막 날 기준)</b><div class="sw"><table>'+res.posv.map(p=>'<tr><td>'+esc(nm(p.c))+'</td><td>'+W(p.q)+'주</td><td>평단 '+Pp(p.avg)+'</td><td class="'+sg(p.pl)+'">'+pc(p.pl)+'</td></tr>').join('')+'</table></div></div>';
   h+='<div class="card"><b>주문 내역</b><div class="sw"><table>'+sim.orders.map((o,k)=>'<tr><td>'+fmtD(D[o.di])+'</td><td>'+esc(nm(o.c))+'</td><td>'+(o.side==='B'?'<span class="up">매수</span>':'<span class="dn">매도</span>')+'</td><td>'+esc(res.st[k]||'')+'</td></tr>').join('')+'</table></div></div>';
   let prev=base;const rows=res.hist.slice(-12);
-  h+='<div class="card"><b>일별 손익 (최근 '+rows.length+'일)</b><div class="sw"><table><tr class="mut"><td>날짜</td><td>총자산</td><td>일손익</td><td>누적</td></tr>'+rows.map((x,k)=>{const pv=k?rows[k-1].tot:(res.hist.length>rows.length?res.hist[res.hist.length-rows.length-1].tot:base),d=x.tot-pv;return '<tr><td>'+fmtD(D[x.i])+'</td><td>'+W(x.tot)+'</td><td class="'+sg(d)+'">'+W(d)+'</td><td class="'+sg(x.tot-base)+'">'+pc((x.tot/base-1)*100)+'</td></tr>'}).join('')+'</table></div></div>';
+  h+='<div class="card"><b>일별 손익 (최근 '+rows.length+'일)</b><div class="sw"><table><tr class="mut"><td>날짜</td><td>총자산</td><td>일손익</td><td>누적</td></tr>'+rows.map((x,k)=>{const pv=k?rows[k-1].tot:(res.hist.length>rows.length?res.hist[res.hist.length-rows.length-1].tot:base),d=x.tot-pv;return '<tr><td>'+fmtD(D[x.i])+'</td><td>'+Wn(x.tot)+'</td><td class="'+sg(d)+'">'+Wn(d)+'</td><td class="'+sg(x.tot-base)+'">'+pc((x.tot/base-1)*100)+'</td></tr>'}).join('')+'</table></div></div>';
   return h}
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.n){pf.n=+b.dataset.n;save();render();return}
@@ -266,11 +279,15 @@ document.addEventListener('change',e=>{const t=e.target;if(!t.id||t.id.slice(0,3
 addEventListener('resize',()=>document.documentElement.classList.toggle('web',WEB||innerWidth>=900));
 
 render();
-fetch('price_data.json?t='+Date.now(),{cache:'no-store'}).then(r=>{PXST=r.ok?'ok':String(r.status);return r.ok?r.json():null}).then(j=>{if(j&&j.dates){PX=j;store.set('sd_px',j)}render()}).catch(()=>{PXST='net';render()});
-fetch('best_data.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
-  if(!j||typeof j!=='object')return;
-  Object.assign(best,j);Object.keys(best).sort().slice(0,-40).forEach(k=>delete best[k]);
-  const ds=Object.keys(best).sort();pf.date=ds[ds.length-1];msg=fmtD(pf.date)+' 최신 데이터를 자동으로 가져왔어요.';save();render()}).catch(()=>{});
+function fetchData(){
+  const mk=MK,sf=SF();
+  fetch('price_data'+sf+'.json?t='+Date.now(),{cache:'no-store'}).then(r=>{if(mk===MK)PXST=r.ok?'ok':String(r.status);return r.ok?r.json():null}).then(j=>{if(mk!==MK)return;if(j&&j.dates){PX=j;store.set('sd_px'+sf,j)}render()}).catch(()=>{if(mk!==MK)return;PXST='net';render()});
+  fetch('best_data'+sf+'.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.json():null).then(j=>{
+    if(mk!==MK||!j||typeof j!=='object')return;
+    Object.assign(best,j);Object.keys(best).sort().slice(0,-40).forEach(k=>delete best[k]);
+    const ds=Object.keys(best).sort();pf.date=ds[ds.length-1];msg=fmtD(pf.date)+' 최신 '+(mk==='us'?'미국주식 ':'')+'데이터를 자동으로 가져왔어요.';save();render()}).catch(()=>{});
+}
+fetchData();
 </script>
 </body>
 </html>
